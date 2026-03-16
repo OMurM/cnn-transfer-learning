@@ -1,0 +1,46 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE/editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+
+# Build/distribution artifacts
+build/
+dist/
+*.egg-info/
+/latex
+/data
+
+# LaTeX auxiliary files
+latex/*.aux
+latex/*.fdb_latexmk
+latex/*.fls
+latex/*.toc
+latex/*.out
+latex/*.synctex.gz
+
+# Local datasets (can be downloaded/rebuilt)
+data/cifar-10-batches-py/
