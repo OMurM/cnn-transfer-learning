@@ -1,0 +1,329 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{array}
+
+% Pagina
+\geometry{margin=2.5cm}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Practica CNN, Transfer Learning y Fine-Tuning}
+\fancyhead[R]{\thepage}
+\setlength{\headheight}{15pt}
+
+% Codigo
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{gray!10},
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  breaklines=true,
+  showstringspaces=false
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=blue
+}
+
+\title{\textbf{Evaluacion de Redes Neuronales en CIFAR-10 \\ CNN desde cero, Transfer Learning y Fine-Tuning}}
+\author{Oscar Mur Matutano}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\newpage
+
+\tableofcontents
+\newpage
+
+\section{Objetivo}
+El objetivo de esta practica es comparar el desempeño de diferentes enfoques para clasificar imagenes del dataset CIFAR-10:
+\begin{itemize}
+    \item Entrenar una CNN desde cero.
+    \item Aplicar Transfer Learning con MobileNetV2.
+    \item Redimensionar imagenes para adaptarlas correctamente a MobileNetV2.
+    \item Aplicar Fine-Tuning sobre MobileNetV2 para mejorar la precision.
+    \item Analizar el impacto del sobreajuste (overfitting) en los modelos.
+\end{itemize}
+
+Se evalua cada enfoque en terminos de precision, eficiencia y capacidad de generalizacion.
+
+\section{Datos y preprocesamiento}
+
+\subsection{Dataset CIFAR-10}
+CIFAR-10 contiene 60,000 imagenes RGB de tamano 32$\times$32, divididas en 10 clases balanceadas. Se emplean 50,000 muestras para entrenamiento y 10,000 para prueba.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+Conjunto & Numero de muestras \\
+\midrule
+Entrenamiento & 50,000 \\
+Prueba & 10,000 \\
+Clases & 10 \\
+Tamano de imagen original & 32$\times$32$\times$3 \\
+\bottomrule
+\end{tabular}
+\caption{Resumen del dataset CIFAR-10}
+\end{table}
+
+\subsection{Transformaciones aplicadas}
+Para la CNN desde cero y los modelos transferidos se usan transformaciones de normalizacion y aumento de datos (cuando aplica):
+\begin{itemize}
+    \item \textbf{Resize}: redimensionado a 32$\times$32 para la CNN base y a 128$\times$128 para MobileNetV2.
+    \item \textbf{Data augmentation}: flip horizontal aleatorio en entrenamiento.
+    \item \textbf{Normalizacion}: media = (0.4914, 0.4822, 0.4465), desviacion = (0.2023, 0.1994, 0.2010).
+\end{itemize}
+
+\newpage
+
+\section{Ejercicio 1: CNN desde cero}
+
+\subsection{Descripcion}
+Se entrena una red convolucional desde cero para clasificar CIFAR-10 y analizar su comportamiento en perdida, accuracy y overfitting.
+
+\subsection{Arquitectura del modelo}
+La arquitectura implementada contiene tres bloques convolucionales y dos capas fully connected con dropout.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Bloque/Capa & Tipo & Salida & Activacion \\
+\midrule
+Entrada & Input & 32$\times$32$\times$3 & -- \\
+Bloque 1 & Conv(3$\rightarrow$32)+BN+MaxPool & 16$\times$16$\times$32 & ReLU \\
+Bloque 2 & Conv(32$\rightarrow$64)+BN+MaxPool & 8$\times$8$\times$64 & ReLU \\
+Bloque 3 & Conv(64$\rightarrow$128)+BN+MaxPool & 4$\times$4$\times$128 & ReLU \\
+Clasificador 1 & Dropout(0.5)+Linear(2048$\rightarrow$256) & 256 & ReLU \\
+Clasificador 2 & Dropout(0.3)+Linear(256$\rightarrow$10) & 10 & -- \\
+Salida & Softmax (implicita en loss) & 10 & -- \\
+\bottomrule
+\end{tabular}
+\caption{Arquitectura de la CNN desde cero}
+\end{table}
+
+\subsection{Configuracion de entrenamiento}
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+Hiperparametro & Valor \\
+\midrule
+Optimizador & SGD (momentum=0.9) \\
+Learning rate inicial & 0.01 \\
+Weight decay & $5\times10^{-4}$ \\
+Loss & CrossEntropyLoss \\
+Batch size & 128 \\
+Epocas & 25 \\
+Scheduler & CosineAnnealingLR (T\_max=30) \\
+\bottomrule
+\end{tabular}
+\caption{Configuracion usada para entrenar la CNN}
+\end{table}
+
+\subsection{Resultados}
+\begin{itemize}
+    \item Accuracy final entrenamiento: 78.0\%
+    \item Accuracy final prueba: 82.0\%
+    \item Loss final entrenamiento: 0.628
+    \item Loss final prueba: 0.521
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ccccc}
+\toprule
+Epoch & Train Loss & Train Acc (\%) & Test Loss & Test Acc (\%) \\
+\midrule
+1  & 1.634 & 39.6 & 1.411 & 50.4 \\
+21 & 0.660 & 76.9 & 0.544 & 81.4 \\
+22 & 0.652 & 77.3 & 0.547 & 80.9 \\
+23 & 0.646 & 77.3 & 0.534 & 81.6 \\
+24 & 0.631 & 77.8 & 0.527 & 81.8 \\
+25 & 0.628 & 78.0 & 0.521 & 82.0 \\
+\bottomrule
+\end{tabular}
+\caption{Evolucion de metricas — CNN desde cero (epocas seleccionadas)}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{cnn_curvas_loss_acc.png}
+\caption{Curvas de perdida y accuracy para la CNN desde cero}
+\end{figure}
+
+\subsection{Analisis de overfitting}
+A partir de la epoca 21 las metricas se estabilizan: el accuracy de test oscila entre 80.9\% y 82.0\% sin mejora consistente, mientras el loss de entrenamiento sigue descendiendo lentamente. Esta divergencia incipiente entre train y test indica el inicio de overfitting suave. El uso de Dropout (p=0.5 y p=0.3) y CosineAnnealingLR contribuye a contenerlo, pero ampliar las epocas por encima de 25 probablemente no aportaria mejoras significativas.
+
+\section{Ejercicio 2: Transfer Learning con MobileNetV2}
+
+\subsection{Descripcion}
+Se utiliza MobileNetV2 preentrenado (ImageNet) como extractor de caracteristicas para CIFAR-10, congelando todas sus capas convolucionales y entrenando unicamente la cabeza clasificadora.
+
+\subsection{Configuracion}
+\begin{itemize}
+    \item Base model: MobileNetV2 preentrenado en ImageNet (\texttt{MobileNet\_V2\_Weights.DEFAULT}).
+    \item Capas base congeladas: todos los parametros de \texttt{model.features} (bloques invertidos residuales, $\sim$2.2M parametros no entrenables).
+    \item Nueva cabeza de clasificacion: \texttt{Sequential(Dropout(0.2), Linear(1280 $\rightarrow$ 10))} — solo 10,250 parametros entrenables.
+    \item Optimizador: Adam, lr=$10^{-3}$, unicamente sobre \texttt{model.classifier}.
+    \item Tamano de entrada: 128$\times$128.
+    \item Epocas: 10.
+\end{itemize}
+
+\subsection{Resultados}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ccccc}
+\toprule
+Epoch & Train Loss & Train Acc (\%) & Test Loss & Test Acc (\%) \\
+\midrule
+1  & 0.814 & 74.2 & 0.617 & 79.2 \\
+2  & 0.621 & 79.0 & 0.576 & 80.3 \\
+5  & 0.570 & 80.2 & 0.553 & 81.1 \\
+8  & 0.556 & 80.7 & 0.541 & 81.6 \\
+10 & 0.557 & 80.7 & 0.539 & 81.8 \\
+\bottomrule
+\end{tabular}
+\caption{Evolucion de metricas — Transfer Learning MobileNetV2}
+\end{table}
+
+\begin{itemize}
+    \item Accuracy final prueba (Transfer Learning): \textbf{81.8\%}
+    \item Comparacion con CNN desde cero: precision equivalente (82.0\% vs 81.8\%), pero entrenando \textit{unicamente 10,250 parametros} frente a los $\sim$530,000 de la CNN completa, y en solo 10 epocas frente a 25.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{transfer_learning_accuraccy.png}
+\caption{Curvas de perdida y accuracy para Transfer Learning con MobileNetV2}
+\end{figure}
+
+\section{Ejercicio 3: Redimensionado de imagenes para MobileNetV2}
+
+\subsection{Descripcion}
+MobileNetV2 fue disenado para entradas de al menos 96$\times$96 pixeles. Usar imagenes de 32$\times$32 directamente puede degradar la precision porque los mapas de caracteristicas intermedios colapsan a resoluciones muy pequeñas. En esta practica se empleo el tamano de 128$\times$128, que ofrece un buen equilibrio entre fidelidad de representacion y coste computacional.
+
+\subsection{Experimentos de tamano de entrada}
+\begin{table}[H]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Tamano entrada & Accuracy test (\%) & Observaciones \\
+\midrule
+32$\times$32  & No medido & Tamano inferior al minimo recomendado para MNV2 \\
+96$\times$96  & No medido & Tamano minimo recomendado \\
+128$\times$128 & \textbf{81.8} & Configuracion utilizada en esta practica \\
+\bottomrule
+\end{tabular}
+\caption{Comparativa de redimensionado para MobileNetV2}
+\end{table}
+
+\subsection{Analisis}
+Con 128$\times$128 se obtiene un accuracy de prueba del 81.8\% en 10 epocas. Este tamano permite que los bloques depthwise separable de MobileNetV2 operen correctamente sin colapso de resolucion, manteniendo a la vez un coste de computo razonable en GPU (batch size 128). Usar 224$\times$224 (tamano nativo de ImageNet) aumentaria el coste por epoch sin garantizar una mejora proporcional dado que el dominio es CIFAR-10 y las caracteristicas de alto nivel ya estan bien capturadas a 128$\times$128.
+
+\section{Ejercicio 4: Fine-Tuning de MobileNetV2}
+
+\subsection{Descripcion}
+Se desbloquean los ultimos bloques convolucionales de MobileNetV2 junto con la cabeza clasificadora, utilizando un learning rate muy reducido para adaptar las caracteristicas de alto nivel al dominio CIFAR-10 sin destruir el conocimiento preentrenado.
+
+\subsection{Configuracion de fine-tuning}
+\begin{itemize}
+    \item Capas desbloqueadas: \texttt{model.features[14:]} (ultimos 5 bloques invertidos residuales) + \texttt{model.classifier}.
+    \item Learning rate reducido: $10^{-4}$ (un orden de magnitud menor que en Transfer Learning).
+    \item Epocas adicionales: 30 (partiendo del modelo ya entrenado con Transfer Learning).
+    \item Optimizador: Adam sobre los parametros desbloqueados.
+\end{itemize}
+
+\subsection{Nueva ejecucion: fine-tuning extendido (30 epocas)}
+Se cargo el checkpoint de Transfer Learning (\texttt{models/mobilenetv2\_cifar10.pth}) y se ejecuto un ajuste fino de 30 epocas desbloqueando \texttt{model.features[14:]} junto con la cabeza clasificadora.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ccccc}
+    oprule
+Epoch & Train Loss & Train Acc (\%) & Test Loss & Test Acc (\%) \\
+\midrule
+1  & 0.440 & 84.6 & 0.373 & 87.0 \\
+5  & 0.146 & 95.0 & 0.307 & 90.0 \\
+10 & 0.049 & 98.5 & 0.323 & 90.8 \\
+15 & 0.022 & 99.4 & 0.359 & 90.7 \\
+21 & 0.015 & 99.6 & 0.368 & \textbf{91.4} \\
+30 & 0.009 & 99.7 & 0.410 & 91.3 \\
+\bottomrule
+\end{tabular}
+\caption{Evolucion de metricas clave en fine-tuning (30 epocas)}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{img/transfer_learning_fine_tuning_accuraccy.png}
+\caption{Curvas de perdida y accuracy para Fine-Tuning de MobileNetV2}
+\end{figure}
+
+    extbf{Cambio principal respecto a la version anterior}: el experimento de Fine-Tuning pasa de estado \textit{pendiente} a resultados medidos, alcanzando un maximo de \textbf{91.4\%} en test (epoca 21), muy por encima de la CNN desde cero (82.0\%) y del Transfer Learning con capas congeladas (81.8\%).
+
+    extbf{Lectura tecnica del cambio}: desde la epoca 10 en adelante, la accuracy de entrenamiento sigue creciendo hasta 99.7\% mientras la metrica de test se estabiliza en torno a 91.1--91.4\% y el test loss aumenta (0.323 $\rightarrow$ 0.410). Esto indica sobreajuste progresivo, por lo que conviene seleccionar el mejor checkpoint de validacion (epoca 21 o 27) en lugar del ultimo.
+
+\subsection{Resultados y comparacion}
+\begin{table}[H]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Modelo & Accuracy test (\%) & Observaciones \\
+\midrule
+CNN desde cero    & 82.0 & 25 epocas, $\sim$530K params entrenados \\
+Transfer Learning & 81.8 & 10 epocas, solo 10K params entrenados \\
+Fine-Tuning       & \textbf{91.4} & 30 epocas, maximo en epoca 21 (final 91.3) \\
+\bottomrule
+\end{tabular}
+\caption{Comparacion global de enfoques}
+\end{table}
+
+\section{Conclusion y evaluacion}
+A partir de los experimentos realizados:
+\begin{enumerate}
+    \item \textbf{Modelo con mejor precision}: El Fine-Tuning de MobileNetV2 consigue el mejor resultado global con \textbf{91.4\%} de accuracy de test (maximo), frente a 82.0\% de la CNN desde cero y 81.8\% del Transfer Learning con capas congeladas.
+    \item \textbf{Deteccion de overfitting}: En Fine-Tuning se observa sobreajuste claro tras las primeras epocas de mejora: el train acc sube hasta 99.7\%, mientras el test acc se estabiliza alrededor de 91.1--91.4\% y el test loss crece. Esto sugiere usar \textit{early stopping} o guardar el mejor checkpoint de validacion en lugar de la ultima epoca.
+    \item \textbf{Impacto del redimensionado}: Usar 128$\times$128 permite que MobileNetV2 opere en su rango optimo de resolucion. Resoluciones menores (32$\times$32) causarian colapso de los mapas de caracteristicas en las capas profundas y degradacion significativa de la precision.
+    \item \textbf{Cuando aplicar fine-tuning}: Cuando el dominio destino difiere suficientemente de ImageNet (como ocurre con CIFAR-10, que tiene imagenes pequeñas y muy distintas a fotografias naturales de alta resolucion) y se dispone de suficiente datos etiquetados para no sobreajustar las capas desbloqueadas.
+    \item \textbf{Cuando entrenar desde cero}: Cuando se dispone de grandes cantidades de datos propios, el dominio no tiene relacion con ninguna tarea preentrenada, o se requiere una arquitectura muy especifica no disponible como modelo preentrenado.
+\end{enumerate}
+
+\newpage
+
+\section{Anexos}
+\subsection{Fragmentos de codigo}
+\begin{lstlisting}[caption=Entrenamiento por epoca con metricas comparadas respecto al epoch anterior]
+for epoch in range(1, EPOCHS + 1):
+    tr_loss, tr_acc = train_epoch(model, train_loader, criterion, optimizer)
+    te_loss, te_acc = eval_epoch(model, test_loader, criterion)
+\end{lstlisting}
+
+\begin{lstlisting}[caption=Congelado de capas y cabeza clasificadora en Transfer Learning]
+for p in model.features.parameters():
+    p.requires_grad = False
+
+model.classifier[1] = nn.Linear(1280, 10)
+optimizer = optim.Adam(model.classifier.parameters(), lr=1e-3)
+\end{lstlisting}
+
+\end{document}
